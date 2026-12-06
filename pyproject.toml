@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brassitrace"
+dynamic = ["version"]
+description = "Synteny and PAV evidence for plant genome annotation"
+readme = "README.md"
+requires-python = ">=3.8"
+
+[project.scripts]
+brassitrace = "brassitrace.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "brassitrace.__version__"}
