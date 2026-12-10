@@ -6,7 +6,7 @@ The Chinese manual in [README.md](README.md) describes the input columns, eviden
 
 ## Install the wheel
 
-Unpack the review archive into a new directory and run the following commands from that directory. The wheel can be installed with network access disabled.
+Unpack the BrassiTrace 0.1.0.dev3 offline archive into a new directory. Run the commands below from that directory. The wheel installs without internet access. You can verify the extracted files against the included SHA256SUMS.txt.
 
 Linux, macOS or WSL shell:
 
@@ -87,4 +87,4 @@ If you have one-to-one syntenic neighbor pairs, add `--neighbors one_to_one_neig
 - The default nomination requires two supporting donor genomes. Check the donor roles, anchor columns and donor gene IDs if the `prepare` output is empty.
 - If an aligner is outside `PATH`, give its full path with `--miniprot` or `--minimap2` on the applicable command. Check each command's `--help` for its options.
 
-This is a development review build. The public release and license decision are pending.
+BrassiTrace 0.1.0.dev3 is a development preview distributed under the [MIT License](LICENSE).
