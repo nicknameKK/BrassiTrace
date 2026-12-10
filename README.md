@@ -60,15 +60,15 @@ BrassiTrace provides four subcommands organized into two workflows:
 flowchart LR
   subgraph G["Gene Model Review Pipeline"]
     direction LR
-    A["Synteny anchors<br/>Target & donor assemblies/GFF3"] --> B["prepare<br/>Nominate windows & extract donor proteins"]
-    B --> C["project<br/>Project donor proteins & check overlaps"]
-    C --> D["review<br/>Verify splices & CDS, export drafts"]
+    A["Synteny anchors<br/>Target and donor assemblies/GFF3"] --> B["prepare<br/>Nominate windows and extract donor proteins"]
+    B --> C["project<br/>Project donor proteins and check overlaps"]
+    C --> D["review<br/>Verify splices and CDS, export drafts"]
     S["First-pass STAR SJ.out.tab<br/>(required for review)"] --> D
   end
 
   subgraph P["PAV Audit Pipeline (Standalone)"]
     direction LR
-    E["Apparent absence cases<br/>Reference & target data"] --> F["pav-audit<br/>Locate flanks & audit local sequence/annotation"]
+    E["Apparent absence cases<br/>Reference and target data"] --> F["pav-audit<br/>Locate flanks and audit local sequence/annotation"]
   end
 ```
 
