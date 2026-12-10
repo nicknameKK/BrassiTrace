@@ -148,7 +148,7 @@ Measured on an LSF cluster (`0.1.0.dev3` validation runs, 8 CPU slots requested 
 | Benchmark job | Scale | Wall time | Max RAM |
 | :--- | :--- | ---: | ---: |
 | Chiifu window nomination, projection, and review | 856 windows nominated from 3,307 empty slots; 234 windows reviewed (STAR tables precomputed) | 83 s | 475 MB |
-| Radish PAV audit | 102 validation cases from RS06 / XBC (apparent absences and controls) | 64 s | 3,214 MB |
+| Radish PAV audit | 102 validation cases from RS06 and NJAU_05 (apparent absences and controls) | 64 s | 3,214 MB |
 
 ---
 
