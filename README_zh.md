@@ -53,7 +53,7 @@
 
 BrassiTrace 提供 4 个子命令，组成两条清晰的分析路径：
 
-- **基因模型复核**：依次运行 `prepare` → `project` → `review`
+- **基因模型复核**：依次运行 `prepare` → `project` → `review`（`review` 必须传入首轮 STAR `SJ.out.tab`；若无 RNA-seq，可在 `project` 后直接查看 `projection_evidence.tsv`）
 - **表观缺失审核**：独立运行 `pav-audit`
 
 ```mermaid
@@ -63,7 +63,7 @@ flowchart LR
     A["共线性锚点<br/>目标与供体基因组/注释"] --> B["prepare<br/>定位候选窗口并提取供体蛋白"]
     B --> C["project<br/>投影供体蛋白并核查注释重叠"]
     C --> D["review<br/>复核剪接与 CDS，导出草案"]
-    S["STAR 首轮 SJ.out.tab<br/>（可选）"] --> D
+    S["STAR 首轮 SJ.out.tab<br/>（review 必需）"] --> D
   end
 
   subgraph P["表观缺失审核流程（可独立运行）"]
@@ -90,7 +90,7 @@ flowchart LR
 | **Python 3.8+** | 必需 | 仅依赖 Python 标准库，无额外 Python 第三方包 |
 | **[miniprot](https://github.com/lh3/miniprot)** | `project` / `pav-audit` | 供体蛋白投影；合成演示基于 `0.18-r281` 验证 |
 | **[minimap2](https://github.com/lh3/minimap2)** | `pav-audit` | 参考侧翼序列定位；合成演示基于 `2.24-r1122` 验证 |
-| **[STAR](https://github.com/alexdobin/STAR)** | 可选 | 从 RNA-seq 生成 `review` 所需的首轮 `SJ.out.tab`；已有合规剪接表可直接使用 |
+| **[STAR](https://github.com/alexdobin/STAR)** | 可选（已有合规 `SJ.out.tab` 时） | 生成 `review` 必需的首轮无注释引导 `SJ.out.tab`；若已有合规剪接表，无需安装 STAR |
 
 ### 从源码安装
 
@@ -113,6 +113,9 @@ brassitrace prepare --help
 ## 快速上手
 
 项目内置两个本地合成演示脚本（自动在输出目录生成测试数据，无需下载外部基因组）。
+
+> [!NOTE]
+> Release 中的 wheel（`brassitrace-0.1.0-py3-none-any.whl`）和 `brassitrace-0.1.0.tar.gz` 均不包含 `examples/` 目录。如使用 Release wheel 离线安装并运行下方演示，还需从 [v0.1.0 Release](https://github.com/nicknameKK/BrassiTrace/releases/tag/v0.1.0) 下载 GitHub 自动生成的 **Source code (zip)**，或检出 `v0.1.0` 标签。
 
 ### 1. 轻量示例（仅需安装 BrassiTrace）
 

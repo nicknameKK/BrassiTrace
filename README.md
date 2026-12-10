@@ -53,7 +53,7 @@ When a gene is missing from the annotation of a closely related plant genome ass
 
 BrassiTrace provides four subcommands organized into two workflows:
 
-- **Gene model review**: run `prepare` → `project` → `review` sequentially
+- **Gene model review**: run `prepare` → `project` → `review` sequentially (`review` requires first-pass STAR `SJ.out.tab` tables; without RNA-seq, stop after `project` and inspect `projection_evidence.tsv`)
 - **Apparent absence (PAV) audit**: run `pav-audit` standalone
 
 ```mermaid
@@ -63,7 +63,7 @@ flowchart LR
     A["Synteny anchors<br/>Target & donor assemblies/GFF3"] --> B["prepare<br/>Nominate windows & extract donor proteins"]
     B --> C["project<br/>Project donor proteins & check overlaps"]
     C --> D["review<br/>Verify splices & CDS, export drafts"]
-    S["First-pass STAR SJ.out.tab<br/>(optional)"] --> D
+    S["First-pass STAR SJ.out.tab<br/>(required for review)"] --> D
   end
 
   subgraph P["PAV Audit Pipeline (Standalone)"]
@@ -90,7 +90,7 @@ flowchart LR
 | **Python 3.8+** | All commands | Pure standard library — no third-party Python dependencies |
 | **[miniprot](https://github.com/lh3/miniprot)** | `project`, `pav-audit` | Protein-to-genome alignment; verified with `0.18-r281` |
 | **[minimap2](https://github.com/lh3/minimap2)** | `pav-audit` | Reference flank localization; verified with `2.24-r1122` |
-| **[STAR](https://github.com/alexdobin/STAR)** | Optional (`review`) | Generates first-pass annotation-free `SJ.out.tab`; any compliant table can be reused directly |
+| **[STAR](https://github.com/alexdobin/STAR)** | Optional (if `SJ.out.tab` already exists) | Generates the first-pass annotation-free `SJ.out.tab` required by `review`; installing STAR is optional when compliant tables are already prepared |
 
 ### Install from source
 
@@ -113,6 +113,9 @@ brassitrace prepare --help
 ## Quick Start
 
 Two self-contained synthetic demo scripts are included under `examples/` (they generate synthetic test data locally without downloading external genomes).
+
+> [!NOTE]
+> The release wheel (`brassitrace-0.1.0-py3-none-any.whl`) and `brassitrace-0.1.0.tar.gz` do not include `examples/`. If you installed from a release wheel, also download GitHub's **Source code (zip)** from the [v0.1.0 Release](https://github.com/nicknameKK/BrassiTrace/releases/tag/v0.1.0) or check out tag `v0.1.0` to run the demos below.
 
 ### 1. Lightweight demo (Python package only)
 

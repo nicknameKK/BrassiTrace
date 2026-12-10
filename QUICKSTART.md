@@ -6,7 +6,7 @@ For full documentation of input columns, evidence thresholds, and output fields,
 
 ## Install from a release wheel (offline-friendly)
 
-Download the wheel from [GitHub Releases](https://github.com/nicknameKK/BrassiTrace/releases) (or unpack a release archive into a new directory) and run the following commands. The wheel can be installed with network access disabled because BrassiTrace has no third-party Python dependencies.
+Download `brassitrace-0.1.0-py3-none-any.whl` (and optionally `SHA256SUMS.txt` for checksum verification) from [GitHub Releases](https://github.com/nicknameKK/BrassiTrace/releases/tag/v0.1.0), then run the following commands. The wheel can be installed with network access disabled because BrassiTrace has no third-party Python dependencies.
 
 Linux, macOS, or WSL shell:
 
@@ -30,6 +30,8 @@ python -m venv .venv
 The expected version is `BrassiTrace 0.1.0`. Each subcommand also has its own help, for example `brassitrace prepare --help`. A source checkout can be installed with `python -m pip install .` in a Python environment with build dependencies available.
 
 ## Run a synthetic example
+
+> **Note:** Neither `brassitrace-0.1.0-py3-none-any.whl` nor `brassitrace-0.1.0.tar.gz` includes the `examples/` directory. To run the synthetic demos after installing from a release wheel, also download GitHub's auto-generated **Source code (zip)** from the [v0.1.0 Release page](https://github.com/nicknameKK/BrassiTrace/releases/tag/v0.1.0) and unpack it, or check out the `v0.1.0` tag (`git clone --branch v0.1.0 https://github.com/nicknameKK/BrassiTrace.git`), then run the commands below from that directory.
 
 For a check that needs only the installed Python package, run:
 
