@@ -1,0 +1,44 @@
+name: BrassiTrace release verification
+on:
+  push:
+    branches:
+      - codex/release-dev3-verification
+
+permissions:
+  contents: read
+
+jobs:
+  linux-demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify and run the packaged demonstration
+        shell: bash
+        run: |
+          cd distributions
+          sha256sum --check BrassiTrace-0.1.0.dev3.zip.sha256
+          unzip -q BrassiTrace-0.1.0.dev3.zip -d "$RUNNER_TEMP/bt-package"
+          cd "$RUNNER_TEMP/bt-package"
+          sha256sum --check SHA256SUMS.txt
+          python3 -m venv "$RUNNER_TEMP/bt-venv"
+          "$RUNNER_TEMP/bt-venv/bin/python" -m pip install --no-index --no-deps wheel/*.whl
+          miniprot_url=https://github.com/lh3/miniprot/releases/download/v0.18/miniprot-0.18_x64-linux.tar.bz2
+          minimap2_url=https://github.com/lh3/minimap2/releases/download/v2.24/minimap2-2.24_x64-linux.tar.bz2
+          curl --fail --silent --show-error --retry 3 --location "$miniprot_url" --output "$RUNNER_TEMP/miniprot.tar.bz2"
+          curl --fail --silent --show-error --retry 3 --location "$minimap2_url" --output "$RUNNER_TEMP/minimap2.tar.bz2"
+          printf '%s  %s\n' 794397d918c85cd55f42cd905350abe0528ceb09f6a1430c3a3d6650309ac28e "$RUNNER_TEMP/miniprot.tar.bz2" | sha256sum --check -
+          mkdir "$RUNNER_TEMP/miniprot" "$RUNNER_TEMP/minimap2"
+          tar -xjf "$RUNNER_TEMP/miniprot.tar.bz2" -C "$RUNNER_TEMP/miniprot"
+          tar -xjf "$RUNNER_TEMP/minimap2.tar.bz2" -C "$RUNNER_TEMP/minimap2"
+          miniprot=$(find "$RUNNER_TEMP/miniprot" -type f -name miniprot -print -quit)
+          minimap2=$(find "$RUNNER_TEMP/minimap2" -type f -name minimap2 -print -quit)
+          test -x "$miniprot" && test -x "$minimap2"
+          "$miniprot" --version
+          "$minimap2" --version
+          "$RUNNER_TEMP/bt-venv/bin/python" examples/run_end_to_end_demo.py \
+            --output-dir "$RUNNER_TEMP/bt-demo" \
+            --brassitrace "$RUNNER_TEMP/bt-venv/bin/brassitrace" \
+            --miniprot "$miniprot" --minimap2 "$minimap2"
