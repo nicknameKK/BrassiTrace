@@ -70,7 +70,7 @@ def verify(output):
         raise RuntimeError("Expected one window, two donor proteins and one reviewed locus")
     if reviewed[0]["decision"] != "proposed" or reviewed[0]["supported_introns"] != "1":
         raise RuntimeError(f"Expected a proposed gene model with one supported intron: {reviewed[0]}")
-    gff_rows = (output / "reviewed/proposed_models.gff3").read_text().splitlines()
+    gff_rows = (output / "reviewed/proposed_models.gff3").read_text(encoding="utf-8").splitlines()
     bounds = [tuple(map(int, f[3:5])) for f in (line.split("\t") for line in gff_rows) if len(f) == 9 and f[2] == "CDS"]
     if tuple(sorted(bounds)) != FOCAL:
         raise RuntimeError(f"Expected CDS coordinates {FOCAL}, observed {bounds}")

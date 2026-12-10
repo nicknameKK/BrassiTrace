@@ -5,9 +5,40 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "brassitrace"
 dynamic = ["version"]
-description = "Synteny and PAV evidence for plant genome annotation"
+description = "Synteny- and local-evidence CLI for auditing plant gene models and apparent gene absences (PAV)"
 readme = "README.md"
+license = {file = "LICENSE"}
+authors = [
+  {name = "KAI XIA"},
+]
 requires-python = ">=3.8"
+keywords = [
+  "bioinformatics",
+  "plant-genomics",
+  "genome-annotation",
+  "synteny",
+  "pav",
+  "brassica",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.8",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Homepage = "https://github.com/nicknameKK/BrassiTrace"
+Repository = "https://github.com/nicknameKK/BrassiTrace"
+Issues = "https://github.com/nicknameKK/BrassiTrace/issues"
+Changelog = "https://github.com/nicknameKK/BrassiTrace/blob/main/CHANGELOG.md"
 
 [project.scripts]
 brassitrace = "brassitrace.__main__:main"

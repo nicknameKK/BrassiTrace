@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: BrassiTrace
+message: "If you use BrassiTrace in your research, please cite this software using the metadata below."
+type: software
+authors:
+  - family-names: Xia
+    given-names: Kai
+repository-code: "https://github.com/nicknameKK/BrassiTrace"
+url: "https://github.com/nicknameKK/BrassiTrace"
+license: MIT
+version: "0.1.0"
+date-released: "2026-12-10"
+keywords:
+  - bioinformatics
+  - plant-genomics
+  - genome-annotation
+  - synteny
+  - pav
+  - brassica
