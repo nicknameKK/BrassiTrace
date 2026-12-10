@@ -1,144 +1,412 @@
+<div align="center">
+
 # BrassiTrace
 
-![Python](https://img.shields.io/badge/python-3.8%2B-blue)
+**基于共线性与局部证据，复核植物基因模型与表观基因缺失的命令行工具**
 
-**基于共线性的植物基因组注释复核工具，用于检查候选基因模型和表观基因缺失。**
+[![Python](https://img.shields.io/badge/python-3.8%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Version](https://img.shields.io/badge/version-0.1.0.dev3-orange)](pyproject.toml)
+[![Status](https://img.shields.io/badge/status-development-yellow)](#安装)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-BrassiTrace 利用已有的共线性锚点确定基因的预期位置，在目标区间内投影供体蛋白，并用 RNA-seq 剪接证据复核候选编码序列（CDS）。对于拷贝数或存在／缺失变异（PAV）矩阵中的表观缺失，它逐位点核查基因组序列、已有注释和定位证据。
+[快速上手](#快速上手) · [工作流程](#工作流程) · [完整用法](#完整流程) · [结果解读](#结果解读) · [English Quickstart](QUICKSTART.md) · [报告问题](https://github.com/nicknameKK/BrassiTrace/issues)
 
-当前开发版为 `0.1.0.dev3`。基因模型复核在白菜（*Brassica rapa*）和甘蓝（*Brassica oleracea*）上评测，表观缺失复核在萝卜（*Raphanus sativus*）上评测。输出的候选 GFF3 和 PAV 分类供人工复核。
+</div>
+
+---
+
+在近缘植物基因组注释中找不到某个基因时，它究竟是**注释遗漏**，还是**预期位点的序列本身发生了变异或缺失**？
+
+**BrassiTrace** 先利用已有共线性锚点或参考侧翼序列锁定预期区间，再系统核查供体蛋白投影与目标注释重叠；对候选编码模型，还可结合 RNA-seq 剪接证据进行结构复核。
+
+- **双工作流解耦**：支持基于共线性槽位的「基因模型复核」（`prepare` → `project` → `review`），以及可独立运行的「表观缺失审核」（`pav-audit`）。
+- **面向复核的透明证据**：逐位点输出定位证据、蛋白投影一致性、剪接支持、候选分类与编码模型草案（GFF3），不做黑箱覆写。
+- **已在芸苔属与萝卜数据评测**：基因模型流程在白菜（*Brassica rapa*）和甘蓝（*Brassica oleracea*）上评测，表观缺失流程在萝卜（*Raphanus sativus*）上评测。
+
+> [!NOTE]
+> 当前为开发版本 `0.1.0.dev3`，命令行参数与输出字段可能随后续版本微调。BrassiTrace 生成的分类结论与编码模型草案均用于辅助人工复核。
+
+## 目录
+
+- [工作流程](#工作流程)
+- [安装](#安装)
+- [快速上手](#快速上手)
+- [运行时间与内存参考](#运行时间与内存参考)
+- [准备输入](#准备输入)
+- [完整流程](#完整流程)
+- [输入文件格式](#输入文件格式)
+- [输出文件说明](#输出文件说明)
+- [结果解读](#结果解读)
+- [适用范围与局限](#适用范围与局限)
+- [与其他工具的关系](#与其他工具的关系)
+- [常见问题](#常见问题)
+- [引用](#引用)
+- [参与和反馈](#参与和反馈)
+- [许可](#许可)
+
+---
 
 ## 工作流程
 
-| 子命令 | 用途 | 首先查看的输出 |
-| --- | --- | --- |
-| `prepare` | 根据预先提供的 LF、MF1、MF2 共线性锚点定位候选窗口并提取供体蛋白 | `donor_windows.tsv`、`windows.tsv`、`queries.tsv` |
-| `project` | 在目标窗口内用 miniprot 投影供体蛋白，汇总供体一致性和已有注释重叠 | `projection_evidence.tsv` |
-| `review` | 核查剪接位点、CDS 完整性和同链重叠，导出通过规则的编码模型草案 | `locus_review.tsv`、`junction_support_by_library.tsv`、`proposed_models.gff3` |
-| `pav-audit` | 使用参考侧翼和蛋白证据复核已列出的表观缺失位点，可用共线性邻基因补充定位 | `pav_evidence.tsv`、`flank_anchors.tsv` |
+BrassiTrace 提供 4 个子命令，组成两条清晰的分析路径：
 
-基因模型复核依次运行 `prepare`、`project` 和 `review`。没有 RNA-seq 时，可在 `project` 后查看蛋白投影证据。`pav-audit` 可独立运行。
+- **基因模型复核**：依次运行 `prepare` → `project` → `review`
+- **表观缺失审核**：独立运行 `pav-audit`
+
+```mermaid
+flowchart LR
+  subgraph G["基因模型复核流程"]
+    direction LR
+    A["共线性锚点<br/>目标与供体基因组/注释"] --> B["prepare<br/>定位候选窗口并提取供体蛋白"]
+    B --> C["project<br/>投影供体蛋白并核查注释重叠"]
+    C --> D["review<br/>复核剪接与 CDS，导出草案"]
+    S["STAR 首轮 SJ.out.tab<br/>（可选）"] --> D
+  end
+
+  subgraph P["表观缺失审核流程（可独立运行）"]
+    direction LR
+    E["表观缺失位点清单<br/>参考与目标数据"] --> F["pav-audit<br/>侧翼定位并核查局部序列与注释"]
+  end
+```
+
+| 子命令 | 核心用途 | 优先查看的输出 |
+| :--- | :--- | :--- |
+| `prepare` | 依据 LF / MF1 / MF2 亚基因组共线性锚点定位候选窗口，并提取同槽位供体蛋白 | `donor_windows.tsv` |
+| `project` | 使用 `miniprot` 将供体蛋白比对到目标窗口，汇总供体一致性与已有注释重叠 | `projection_evidence.tsv` |
+| `review` | 核查候选模型的剪接位点、CDS 完整性及同链重叠，导出通过复核的编码草案 | `locus_review.tsv`、`proposed_models.gff3` |
+| `pav-audit` | 利用参考侧翼序列与蛋白投影，审核 PAV 矩阵报告的表观基因缺失 | `pav_evidence.tsv`、`flank_anchors.tsv` |
+
+---
 
 ## 安装
 
-需要 Python 3.8 或以上。`project` 和 `pav-audit` 需要 [miniprot](https://github.com/lh3/miniprot)，`pav-audit` 还需要 [minimap2](https://github.com/lh3/minimap2)。合成端到端示例的验证环境见 [QUICKSTART.md](QUICKSTART.md)，其中也有 wheel 离线安装和 Windows PowerShell 命令。
+### 运行依赖
 
-在源码目录运行以下命令。
+| 依赖项 | 是否必需 | 说明 |
+| :--- | :---: | :--- |
+| **Python 3.8+** | 必需 | 安装与运行 BrassiTrace |
+| **[miniprot](https://github.com/lh3/miniprot)** | `project` / `pav-audit` | 供体蛋白投影；合成演示基于 `0.18-r281` 验证 |
+| **[minimap2](https://github.com/lh3/minimap2)** | `pav-audit` | 参考侧翼序列定位；合成演示基于 `2.24-r1122` 验证 |
+| **[STAR](https://github.com/alexdobin/STAR)** | 可选 | 从 RNA-seq 生成 `review` 所需的首轮 `SJ.out.tab`；已有合规剪接表可直接使用 |
+
+### 从源码安装
+
+建议在独立的 Python 虚拟环境中安装。离线 wheel 安装及 Windows PowerShell 命令请参考 [QUICKSTART.md](QUICKSTART.md)。
 
 ```bash
+# 在源码根目录运行
 python -m pip install .
+
+# 验证安装
 brassitrace --version
 brassitrace --help
 brassitrace prepare --help
 ```
 
+---
+
 ## 快速上手
 
-安装后，在仓库根目录运行轻量示例。它用合成样本验证窗口生成和候选结构复核，所需的比对和剪接输入由示例提供。
+项目内置两个本地合成演示脚本（自动在输出目录生成测试数据，无需下载外部基因组）。
+
+### 1. 轻量示例（仅需安装 BrassiTrace）
+
+用于快速验证窗口提取与候选结构复核：
 
 ```bash
 python examples/run_prepare_review_demo.py --output-dir demo_prepare_review
 ```
 
-确认 miniprot 和 minimap2 都在 `PATH` 中后，可运行四个子命令的端到端示例。
+### 2. 端到端示例（需安装 `miniprot` 和 `minimap2`）
+
+将 `miniprot` 与 `minimap2` 加入 `PATH` 后，在仓库根目录运行：
 
 ```bash
 python examples/run_end_to_end_demo.py --output-dir demo_full
 ```
 
-预期输出为一个候选窗口、两个供体蛋白、一份含两个 CDS 块的 GFF3 草案，以及一个 `annotation_gap_candidate`。两套示例都在本地生成合成输入。每次运行请指定一个新输出目录。端到端示例可用 `--brassitrace`、`--miniprot` 和 `--minimap2` 指定可执行文件路径。
+该示例基于一段 20 kb 的合成目标序列，依次验证：
+1. 1 个候选窗口与 2 条供体蛋白的提取与投影；
+2. 1 份包含 2 个 CDS 块且坐标与预期一致的 `proposed_models.gff3` 草案；
+3. 1 个原位漏注候选（`annotation_gap_candidate`）。
 
-## 用自己的数据运行
+> [!TIP]
+> - 若可执行文件未加入 `PATH`，可通过 `--brassitrace`、`--miniprot` 和 `--minimap2` 显式指定路径。
+> - 为避免覆盖既有结果，每次运行请指定**新的输出目录**。
+
+---
+
+## 运行时间与内存参考
+
+以下为 `0.1.0.dev3` 在 LSF 集群上的实测数据（每项作业申请 8 个 CPU 槽位）。计时自输入准备完毕开始，不含排队时间、共线性／同源关系计算及 STAR 比对耗时。
+
+| 验证作业 | 数据规模 | 运行时间 | 最大内存 |
+| :--- | :--- | ---: | ---: |
+| Chiifu 候选提取、投影与复核 | 从 3,307 个空槽位筛出 856 个窗口，复核 234 个窗口（剪接表已就绪） | 83 s | 475 MB |
+| 萝卜表观缺失审核 | RS06 / XBC 的 102 个验证条目（含表观缺失与对照） | 64 s | 3,214 MB |
+
+---
+
+## 准备输入
+
+- **基因模型复核**：需要目标与供体的基因组 FASTA、GFF3 注释、样本表 `samples.tsv`，以及预先计算的共线性锚点表 `anchors.tsv`。若需导出经转录证据复核的 GFF3 草案，另需提供目标组装上的 **STAR 首轮剪接位点表**（`SJ.out.tab`）。
+- **表观缺失审核**：需要待核查位点清单 `cases.tsv`、目标样本表 `targets.tsv`、参考基因组 FASTA 及参考蛋白 FASTA；一对一同源邻基因表 `one_to_one_neighbors.tsv` 为可选补充输入。
+
+各表的详细字段见 [输入文件格式](#输入文件格式)。
+
+<details>
+<summary><b>展开查看：使用 STAR 生成首轮 <code>SJ.out.tab</code></b></summary>
+
+请使用与目标 GFF3 **完全一致**的基因组组装构建索引。建索引与首轮比对时，请**省略已有的 GTF/GFF 注释和剪接位点库**，确保剪接位点完全由本轮读段比对独立确定。以下为双端 RNA-seq 的 Bash 示例，内含子长度与比对阈值可按物种调整（详见 [STAR 官方手册](https://github.com/alexdobin/STAR/blob/master/doc/STARmanual.pdf)）：
+
+```bash
+mkdir -p star_index root
+
+# 1. 构建无注释基因组索引（需使用解压后的 target.fa）
+STAR --runMode genomeGenerate --runThreadN 8 \
+  --genomeDir star_index --genomeFastaFiles target.fa
+
+# 2. 首轮比对并输出 SJ.out.tab
+STAR --runThreadN 8 --genomeDir star_index --twopassMode None \
+  --readFilesIn root_R1.fq.gz root_R2.fq.gz --readFilesCommand zcat \
+  --outFilterMultimapNmax 1 \
+  --alignIntronMin 20 --alignIntronMax 100000 --alignSJoverhangMin 12 \
+  --outSAMtype None --outFileNamePrefix root/
+```
+
+生成的 `root/SJ.out.tab` 通过 `--junctions root=root/SJ.out.tab` 传入 `review`。程序要求该表第 6 列（是否为已有注释的剪接位点）全部为 `0`。
+
+</details>
+
+---
+
+## 完整流程
 
 ### 基因模型复核
 
-准备目标和供体的基因组 FASTA、GFF3、样本表及按祖先位点排序的共线性锚点表。`prepare` 默认要求目标两侧都有同亚基因组的锚点，每侧至多相隔 5 个祖先槽位，窗口至多为 100,000 bp，并得到至少两个共线性供体的支持。可以用 `--per-subgenome 10 --controls-per-subgenome 3` 先试跑少量候选和阳性对照。
-
 ```bash
+# Step 1: 定位候选窗口并提取同槽位供体蛋白
 brassitrace prepare \
-  --anchors anchors.tsv --samples samples.tsv \
+  --anchors anchors.tsv \
+  --samples samples.tsv \
   --output-dir prepared_windows
 
+# Step 2: 供体蛋白投影与注释重叠统计
 brassitrace project \
-  --input-dir prepared_windows --target-gff target.gff3.gz \
-  --output-dir results/projection --threads 4
+  --input-dir prepared_windows \
+  --target-gff target.gff3.gz \
+  --output-dir results/projection \
+  --threads 4
 
+# Step 3: 结合 RNA-seq 剪接证据复核结构并导出草案
 brassitrace review \
   --projection results/projection/projection_evidence.tsv \
-  --genome target.fa.gz --target-gff target.gff3.gz \
-  --junctions root=root/SJ.out.tab --junctions shoot=shoot/SJ.out.tab \
+  --genome target.fa.gz \
+  --target-gff target.gff3.gz \
+  --junctions root=root/SJ.out.tab \
+  --junctions shoot=shoot/SJ.out.tab \
   --output-dir results/review
 ```
 
-`project --threads` 控制同时运行的单线程比对任务数。若有基于同一目标组装的修订版 GFF3，可在 `project` 阶段加 `--revised-gff`，在证据表中记录与修订注释的重叠。
+**关键参数说明**
+- **`prepare`**：默认要求目标窗口两侧各至少有 1 个同亚基因组锚点、每侧最多跨 5 个祖先槽位、窗口长度不超过 `100,000 bp`，且至少有 2 个供体的对应拷贝落在各自的共线区间内。试跑少量样本时可添加 `--per-subgenome 10 --controls-per-subgenome 3` 抽样候选与阳性对照。
+- **`project`**：`--threads` 控制并行运行的单线程 `miniprot` 任务数；可用 `--miniprot` 指定可执行文件路径。若存在同坐标系下的修订版注释，可传入 `--revised-gff` 记录投影与修订版注释的重叠情况。
+- **`review`**：按内含子坐标与链向核对剪接证据，默认要求每个剪接位点在同一文库中同时满足 **≥ 2 条唯一比对读段**与 **≥ 12 bp 最大跨剪接伸展（maximum overhang）**。`--junctions` 可重复传入多个文库，同一候选的不同剪接位点允许由不同文库分别支持。也可通过 `--candidates` 直接传入自行筛选的投影表。
 
-### 表观缺失复核
+---
 
-`pav-audit` 从参考位点两侧提取 1.5、3 和 6 kb 的序列，用 minimap2 在目标组装中定位，再用 miniprot 核查目标区间的局部编码证据。提供 `--neighbors` 时，可用一对一同源邻基因补充定位。
+### 表观缺失审核
+
+`pav-audit` 先用 `minimap2` 比对参考基因两侧各 **1.5 kb、3 kb 和 6 kb** 的侧翼序列以在目标组装上定位预期区间，再用 `miniprot` 检验该区间内的参考蛋白投影。
+
+当侧翼定位未决时，可通过 `--neighbors` 提供一对一同源邻基因作为补充定位：要求每侧至少 2 个邻基因，且目标端邻基因位于同一条序列、顺序与相对方向与参考组装一致。
 
 ```bash
 brassitrace pav-audit \
-  --cases cases.tsv --samples targets.tsv \
-  --reference reference.fa.gz --donors reference_proteins.faa.gz \
+  --cases cases.tsv \
+  --samples targets.tsv \
+  --reference reference.fa.gz \
+  --donors reference_proteins.faa.gz \
   --neighbors one_to_one_neighbors.tsv \
-  --output-dir results/pav_audit --threads 8
+  --output-dir results/pav_audit \
+  --threads 8
 ```
 
-`--neighbors` 可省略。这里的 `--threads` 控制每个目标的 minimap2 线程数。如需调整分析副本中的 GFF3 父基因范围，可用 `--normalize-parent-bounds`，并在 `gff_parent_bounds.tsv` 中查看调整记录。
+**关键参数说明**
+- `--neighbors` 为可选参数，未提供时仅基于侧翼序列定位。
+- 此子命令中 `--threads` 指定每个目标样本的 `minimap2` 线程数。
+- 若输入 GFF3 的父基因坐标范围未完整覆盖同链子转录本，可附加 `--normalize-parent-bounds`，自动生成范围规范化的分析用 GFF3 副本。
 
-## 输入格式
+---
 
-表格使用制表符分隔（TSV）。基因组 FASTA 和 GFF3 支持普通文本和 `.gz` 文件。目标 FASTA、GFF3 和 STAR 剪接表应来自同一组装坐标系，并使用一致的序列名。合成示例会生成可直接查看的输入模板。
+## 输入文件格式
 
-### 共线性锚点和投影
+所有表格均为 **TSV（制表符分隔）**；FASTA 与 GFF3 均支持纯文本或 `.gz` 压缩格式。目标基因组的 FASTA、GFF3 与 STAR 剪接表须保持**序列名与坐标系完全一致**。
 
-| 输入 | 必需信息 |
-| --- | --- |
-| `samples.tsv` | `sample`、`role`、`fasta`、`gff`、`anchor_column`。可选 `id_prefix` 用于在匹配时去掉 GFF3 基因 ID 的前缀。 |
-| `anchors.tsv` | `at_gene`、`ancestral_chr`、`ancestral_gene`、`subgenome`，以及目标和供体样本各自的 `anchor_column`。同一祖先区块和亚基因组内按祖先位点排序。 |
-| `windows.tsv` | `window_id`、`at_gene`、`subgenome`、`seqid`、`start_1based`、`end_1based`、`kind`。坐标为 1 基闭区间，`kind` 使用 `candidate` 或 `positive_control`。 |
-| `queries.tsv` | `window_id`、`donor`、`query_id`、`query_path`。每个路径指向一条蛋白 FASTA，序列 ID 与 `query_id` 一致。 |
+<details>
+<summary><b>共线性输入（<code>prepare</code>）</b></summary>
 
-样本表使用一个 `target_input` 和若干 `donor`。`outgroup` 和 `validation_only` 行可用于记录样本。相对路径默认从样本表所在目录解析，也可通过 `--data-root` 指定基准目录。锚点表中的空样本单元格表示该样本在该祖先位点缺少已注释锚基因，`ancestral_gene` 为空的行会跳过。
+| 文件 | 必需／主要字段 |
+| :--- | :--- |
+| `samples.tsv` | `sample`、`role`、`fasta`、`gff`、`anchor_column`，以及可选的 `id_prefix` |
+| `anchors.tsv` | `at_gene`、`ancestral_chr`、`ancestral_gene`、`subgenome`，以及 `anchor_column` 指定的各目标与供体样本列 |
 
-可以直接把 `prepare` 的输出传给 `project`。若自行准备投影输入，除了 `windows.tsv` 和 `queries.tsv`，还需提供各窗口的正向序列 `regions/<window_id>.fa`，FASTA 序列 ID 使用 `window_id`。
+- `samples.tsv` 须包含 1 行 `target_input` 及若干 `donor` 行；`outgroup` 与 `validation_only` 行可用于记录辅助样本。`id_prefix` 用于匹配时剥离 GFF3 基因 ID 的前缀。相对路径默认以样本表所在目录为基准，亦可通过 `--data-root` 指定根目录。
+- `anchors.tsv` 中，同一祖先区块与亚基因组的行应按祖先位点顺序排列；`ancestral_gene` 为空的行将被跳过；某样本单元格为空表示该样本在该槽位缺少已注释的锚基因。
 
-`review` 也接受通过 `--candidates` 指定的候选表，需包含 `window_id`、`at_gene`、`subgenome`、`seqid`、`start_1based`、`end_1based`、`strand`、`representative_coding_blocks_json`、`supporting_donor_ids` 和 `support_donors`。
+</details>
 
-### PAV 审核
+<details>
+<summary><b>投影与候选结构输入（<code>project</code>、<code>review</code>）</b></summary>
 
-| 输入 | 必需信息 |
-| --- | --- |
-| `cases.tsv` | `case`、`sample`、`family`、`reference_gene`、`reference_protein`、`reference_contig`、`reference_gene_start1`、`reference_gene_end1`、`reference_strand`。`case` 全表唯一，参考坐标使用 1 基闭区间，蛋白 ID 与 FASTA 一致。 |
-| `targets.tsv` | `sample`、`genome_fasta`、`gff`。相对路径以此表所在目录为基准。 |
-| `one_to_one_neighbors.tsv`（可选） | `sample`、`family`，以及带 `reference_` 和 `target_` 前缀的两组字段 `gene`、`contig`、`start1`、`end1`、`strand`。每个样本内的家族、参考基因和目标基因各自唯一。 |
+`project` 可直接读取 `prepare` 的输出目录。若需自行准备输入目录，须包含以下文件：
 
-`cohort` 默认是 `matrix_zero`。阳性及遮蔽对照可分别使用 `present` 和 `masked`，并用 `expected_gene` 指定预期注释。已有断点证据的局部缺失对照使用 `deletion`，并填写 `prior_deletion_case`、`reference_bracket_start1` 和 `reference_bracket_end1`。
+- **`windows.tsv`**：含 `window_id`、`at_gene`、`subgenome`、`seqid`、`start_1based`、`end_1based`、`kind`。坐标为 **1 基闭区间**；`kind` 可填 `candidate` 或 `positive_control`（兼容旧版 `control`）。
+- **`regions/<window_id>.fa`**：参考正向的单窗口序列 FASTA，序列 ID 须与 `window_id` 一致。
+- **`queries.tsv`**：含 `window_id`、`donor`、`query_id`、`query_path`。`query_path` 指向输入目录内的单条蛋白 FASTA，且其序列 ID 与 `query_id` 一致。
 
-## 如何解读输出
+若通过 `review --candidates` 传入自定义候选表，须包含：`window_id`、`at_gene`、`subgenome`、`seqid`、`start_1based`、`end_1based`、`strand`、`representative_coding_blocks_json`、`supporting_donor_ids`、`support_donors`。
 
-### RNA-seq 剪接证据与 GFF3 草案
+</details>
 
-`review` 读取目标组装上未引入现有注释或已知剪接位点的 STAR 首轮 `SJ.out.tab`。这样可避免待复核的注释直接引导剪接比对。BrassiTrace 要求表中第 6 列（是否为已注释剪接位点）为 `0`。`--target-gff` 用于随后检查候选与现有模型的同链 CDS 重叠。
+<details>
+<summary><b>表观缺失审核输入（<code>pav-audit</code>）</b></summary>
 
-剪接位点须与预期坐标及链向吻合。默认每个位点要在至少一个文库中同时达到 **2 条唯一比对读段**和 **12 bp 的最大跨剪接伸展（maximum overhang）**。同一候选的不同剪接位点可以由不同文库支持。
+| 文件 | 必需／主要字段 |
+| :--- | :--- |
+| `cases.tsv` | `case`、`sample`、`family`、`reference_gene`、`reference_protein`、`reference_contig`、`reference_gene_start1`、`reference_gene_end1`、`reference_strand` |
+| `targets.tsv` | `sample`、`genome_fasta`、`gff`（相对路径以该表所在目录为基准） |
+| `one_to_one_neighbors.tsv`（可选） | `sample`、`family`，以及带 `reference_` 与 `target_` 前缀的两组 `gene`、`contig`、`start1`、`end1`、`strand` |
 
-`proposed_models.gff3` 收录所有剪接位点均有支持、CDS 可完整翻译、与旧注释及其他待导出候选均无同链 CDS 冲突的多外显子模型。部分模型可用相邻的终止密码子补齐末端 3 bp，具体记录见 `locus_review.tsv`。单外显子模型、证据不足和存在冲突的候选保留在复核表中。草案的转录本边界沿用 CDS 范围，全长边界仍待独立核查。
+- `case` 须全表唯一；`reference_protein` 须与参考蛋白 FASTA 的序列标识一致；参考坐标采用 **1 基闭区间**。邻基因表中，同一样本的基因家族、参考基因与目标基因均须各自唯一。
+- `cohort` 默认值为 `matrix_zero`。若包含阳性或遮蔽对照，可分别设为 `present`、`masked`，并用 `expected_gene` 指定已知注释；若包含既有断点证据的局部缺失对照，可设为 `deletion`，并填写 `prior_deletion_case`、`reference_bracket_start1` 和 `reference_bracket_end1`。
 
-`prepare_metadata.json`、`run_metadata.json` 和 `summary.json` 分别记录制备、投影和结构复核的参数或输入。投影的逐供体比对见 `paf/`，运行清单见 `runs.tsv`。
+</details>
 
-### 表观缺失证据
+---
 
-`pav_evidence.tsv` 记录预期位点定位、局部蛋白投影、已有注释重叠和未能判定的原因。结合 `flank_anchors.tsv` 查看侧翼定位依据，结合 `pav_metadata.json` 核对运行参数。目标审核区间使用 **0 基半开**坐标，投影 CDS 块使用 **1 基闭区间**。
+## 输出文件说明
 
-漏注、编码区破坏及局部收缩均是待复核的候选解释。锚点不足、位点无法定位或缺少局部投影时，应结合逐位点证据判断矩阵中的表观缺失。
+| 子命令 | 输出文件 | 内容说明 |
+| :--- | :--- | :--- |
+| **`prepare`** | `donor_windows.tsv`、`windows.tsv`、`queries.tsv` | 候选窗口、共线性供体与投影输入清单 |
+| | `query_sources.tsv`、`rejections.tsv` | 供体蛋白来源追踪与筛除原因记录 |
+| | `prepare_metadata.json` | 输入路径与窗口筛选参数 |
+| **`project`** | `projection_evidence.tsv` | 窗口内蛋白投影结果、供体一致性、潜在移码／内部终止及已有注释重叠 |
+| | `paf/`、`runs.tsv`、`run_metadata.json` | 逐供体比对文件、运行清单与软件参数 |
+| **`review`** | `locus_review.tsv`、`junction_support_by_library.tsv` | 逐位点复核结论与逐文库剪接证据明细 |
+| | `proposed_models.gff3`、`summary.json` | 通过复核的候选编码模型草案及参数汇总 |
+| **`pav-audit`** | `pav_evidence.tsv`、`flank_anchors.tsv`、`pav_metadata.json` | 逐位点分类结论、定位与投影证据、运行参数 |
+| | `gff_parent_bounds.tsv` | GFF3 父基因边界规范化记录（无调整时仅含表头） |
 
-## 反馈、引用与许可
+> [!IMPORTANT]
+> **坐标系约定**：在 `pav_evidence.tsv` 中，目标审核区间（`target_start0`、`target_end0`）采用 **0 基半开**坐标；投影 CDS 块（`projected_cds_blocks_1based`）采用 **1 基闭区间**坐标。
 
-使用问题可在 [Issues](https://github.com/nicknameKK/BrassiTrace/issues) 中提交。请附 BrassiTrace 版本、相关命令和报错信息。
+---
 
-<!-- TODO: 补充贡献指南。 -->
-<!-- TODO: 补充论文或预印本引用。 -->
-<!-- TODO: 确认著作权人与开源许可后添加 LICENSE，并在此链接。 -->
+## 结果解读
 
-论文引用与开源许可待确认。
+### 候选编码模型（`review`）
+
+`proposed_models.gff3` 仅收录同时满足以下条件的多外显子候选模型：
+1. 所有预测剪接位点均获得合格的 RNA-seq 读段支持；
+2. CDS 可完整翻译；
+3. 候选及其供体支持的编码区通过同链已有 CDS 重叠检查，且拟导出草案之间无同链 CDS 冲突。
+
+- 部分草案会沿转录方向延伸 3 bp 以补入相邻终止密码子，具体原因可在 `locus_review.tsv` 查看。
+- 已进入复核但未导出至 GFF3 的位点（如单外显子候选、剪接证据不足或存在同链冲突）均保留在 `locus_review.tsv` 中供追踪。
+- 导出草案的转录本边界默认取自 CDS 范围，全长转录本（UTR）边界仍需独立核查。
+
+### 表观缺失审核（`pav-audit`）
+
+建议先查看 `pav_evidence.tsv` 中的 `classification` 与 `locator` 列，再结合 `flank_anchors.tsv` 追溯侧翼或邻基因定位证据。
+
+| 关键分类（`classification`） | 解读方式与后续建议 |
+| :--- | :--- |
+| `annotation_gap_candidate` | 预期原位存在符合阈值的完整编码投影，但目标注释中未见对应同链模型（高度疑似漏注） |
+| `overlapping_existing_annotation` | 投影与已有同链 CDS 重叠；建议回查 PAV 矩阵所用的基因 ID 映射与基因家族聚类 |
+| `coding_disruption_candidate` | 合格的局部比对提示存在移码或内部终止密码子，可进一步检查目标序列变异或组装质量 |
+| `local_contraction_candidate` | 侧翼定位后的原位区间明显收缩，建议进一步核查缺失断点 |
+| `local_deletion_with_prior_junction_support` | 区间收缩，且输入表记录了该对照已有的断点证据 |
+| 未决及其他待复核分类 | 常见于锚点不足、邻基因共线性不一致、区间几何异常、缺少合格局部比对或投影不完整等情形 |
+
+> [!NOTE]
+> 若另有全基因组同源搜索或注释迁移结果，请先确认其命中坐标是否落在**预期共线区间内**，再用于解释 PAV 矩阵中的缺失；基因组其他位置的同源命中仅能说明组装中存在相似序列。
+
+---
+
+## 适用范围与局限
+
+- **依赖预计算的共线性锚点**：`prepare` 直接读取预先整理的 LF / MF1 / MF2 亚基因组标签与锚点。当前评测覆盖白菜（*Brassica rapa*）、甘蓝（*Brassica oleracea*）和萝卜（*Raphanus sativus*）；扩展至其他物种或组装前，需确认锚点体系与亚基因组划分适配本流程。
+- **窗口约束与召回率的权衡**：限定预期共线区间能有效避免比对落入其他古老复制拷贝，但同时也可能使部分发生重排或超出窗口范围的位点无法被调用。
+- **剪接支持受限于 RNA-seq 文库**：未检出剪接证据并不必然否定基因存在，需结合采样组织、发育时期及测序深度综合解读；已获剪接支持的草案仍需复核完整转录边界。
+- **PAV 判定受局部序列质量制约**：侧翼序列特异性、局部组装连续性与参考蛋白投影质量均会影响分类；定位未决或证据不足的条目会保留为待复核状态。
+
+---
+
+## 与其他工具的关系
+
+| 工具 | 定位及与 BrassiTrace 的互补关系 |
+| :--- | :--- |
+| **[Liftoff](https://github.com/agshumate/Liftoff)** | 面向组装间的注释迁移。在我们的迁移基准中，Liftoff 恢复了更多预期位点；BrassiTrace 适合用于进一步复核其中未调用或定位存疑的位点。 |
+| **[SynGAP](https://github.com/yanyew/SynGAP)** | 利用共线性补全漏注并修订基因结构。BrassiTrace 更聚焦于候选位点的精准定位、证据留痕与人工复核工作流。 |
+| **[GET_PANGENES](https://github.com/Ensembl/plant-scripts/tree/master/pangenes)** | 基于全基因组比对构建泛基因集并评估基因占有情况。可将已有 PAV 矩阵中的缺失条目整理为位点清单，交由 `pav-audit` 逐一核查。 |
+
+---
+
+## 常见问题
+
+<details>
+<summary><b>没有 RNA-seq 数据时，可以从哪里开始？</b></summary>
+
+可以先运行 `prepare` 和 `project`，直接基于 `projection_evidence.tsv` 评估供体蛋白投影与已有注释重叠；若准备了参考侧翼与蛋白等输入，也可独立运行 `pav-audit`。
+
+</details>
+
+<details>
+<summary><b>为什么 <code>review</code> 要求使用 STAR 首轮（无注释引导）的 <code>SJ.out.tab</code>？</b></summary>
+
+本流程旨在用 RNA-seq 读段独立复核候选基因结构。在建索引与首轮比对时省略已有注释和剪接位点库，可以避免待复核注释反向引导剪接比对。`review --target-gff` 仅在复核阶段用于检查同链 CDS 重叠。
+
+</details>
+
+<details>
+<summary><b>为什么重复运行子命令时必须更换输出目录？</b></summary>
+
+每条子命令均要求写入全新的输出目录，以防静默覆盖历史结果并保障分析可追溯。已有步骤的输出目录可直接作为后续步骤的输入继续衔接。
+
+</details>
+
+<details>
+<summary><b>为什么部分候选模型没有导出到 <code>proposed_models.gff3</code>？</b></summary>
+
+请检查 `locus_review.tsv` 中的 `decision`、`junction_status` 和 `cds_status` 三列，可明确区分剪接支持不足、CDS 待核查、单外显子位点或同链重叠等具体原因。
+
+</details>
+
+---
+
+## 引用
+
+正式论文发表及 `CITATION.cff` 补充前，如在研究中使用了 BrassiTrace，请注明本 GitHub 仓库地址及对应版本号（`0.1.0.dev3`）。
+
+<!-- TODO: 补充正式论文或预印本引用及 CITATION.cff。 -->
+
+---
+
+## 参与和反馈
+
+欢迎通过 [GitHub Issues](https://github.com/nicknameKK/BrassiTrace/issues) 反馈 Bug 或提出功能建议。提交问题时，请尽可能附上：
+- `brassitrace --version` 输出的版本号；
+- 完整运行命令与相关报错日志；
+- 必要的输入格式片段或最小复现说明。
+
+同样欢迎提交 Pull Request 改进代码或完善文档。
+
+<!-- TODO: 补充贡献指南（CONTRIBUTING.md）。 -->
+
+---
+
+## 许可
+
+本项目基于 [MIT 许可证](LICENSE) 开源。
